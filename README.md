@@ -51,7 +51,7 @@ flowchart LR
 |---|---|
 | Frames mapped | 1,963, none dropped |
 | Visible wall found in the map | 100 % |
-| Distance from occupied cells to the real walls | 4.6 cm median, 15.7 cm at most (one cell is 10 cm) |
+| Distance from occupied cells to the real walls | 4.6 cm median, 16 cm at most (one cell is 10 cm) |
 | Distance from single LiDAR hits to the real walls | 0.15 cm median for both sensors |
 
 ![Finished map with the real walls outlined in red](docs/images/lab-map.png)
