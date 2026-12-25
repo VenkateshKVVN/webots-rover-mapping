@@ -10,7 +10,7 @@ A tracked rover with two 2D LiDARs drives through a simulated lab. It streams it
 
 ## My role
 
-This is my part of **Autonomous Rover Navigation**, an eight-person M.Sc. team project at Hochschule Bremerhaven (winter semester 2025/26). I built the Webots simulation, the MQTT communication design and the pose-assisted mapping.
+I'm **Venkatesh Kamatham** ([LinkedIn](https://www.linkedin.com/in/venkatesh-kamatham)). This is my part of **Autonomous Rover Navigation**, an eight-person M.Sc. team project at Hochschule Bremerhaven (winter semester 2025/26). I built the Webots simulation, the MQTT communication design and the pose-assisted mapping.
 
 Sensor fusion, path planning, rover control and hardware integration were done by teammates and are not included here. The full project is in the [team repository](https://github.com/ESDBOT/esdbot25), which may require access.
 
