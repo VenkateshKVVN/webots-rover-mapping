@@ -1,20 +1,28 @@
+import math
 import re
 
 import numpy as np
 import pytest
 
-from rover_sim.config import BACK_LIDAR, FRONT_LIDAR, TIMESTEP_S, LidarMount
-from rover_sim.lab import BOXES, cast_scan, demo_pose, distance_to_surface
+from rover_sim.config import BACK_LIDAR, FRONT_LIDAR, LidarMount
+from rover_sim.geometry import Pose2D, compose
+from rover_sim.lab import (
+    BEAMS,
+    BOXES,
+    START_POSE,
+    cast_scan,
+    distance_to_surface,
+    score_map,
+    visible_surface,
+)
 from rover_sim.mapper import PoseAssistedMapper
 from rover_sim.messages import PoseMsg
-from rover_sim.replay import load, wall_error
+from rover_sim.replay import beam_error, build_map, load
 
 
-def occupied_points(mapper, first_pose):
-    iy, ix = np.nonzero(mapper.grid.occupied())
-    centre = 0.5 * mapper.grid.config.width * mapper.grid.config.resolution
-    cells = (np.column_stack([ix, iy]) + 0.5) * mapper.grid.config.resolution
-    return cells - centre + [first_pose.x, first_pose.y]
+@pytest.fixture(scope="module")
+def frames(recording):
+    return list(load(recording))
 
 
 def test_lab_boxes_match_the_world_file(world_file):
@@ -40,32 +48,52 @@ def test_lidar_mounts_match_the_world_file(world_file):
     assert [(float(x), float(y)) for x, y in mounts] == expected
 
 
-def test_dual_lidar_map_matches_the_lab():
-    mapper = PoseAssistedMapper()
-    for step in range(0, 1200, 10):
-        t = step * TIMESTEP_S
-        pose = demo_pose(t)
-        scans = cast_scan(pose, FRONT_LIDAR, t), cast_scan(pose, BACK_LIDAR, t)
-        mapper.update(PoseMsg(t, pose), *scans)
-    points = occupied_points(mapper, demo_pose(0.0))
-    assert len(points) > 500
-    # One cell of discretisation plus one cell of hit inflation, on the diagonal.
-    assert distance_to_surface(points).max() < 0.3
+def test_start_pose_matches_the_world_file(world_file):
+    robot = world_file[world_file.index("Robot {") :]
+    x, y = map(float, re.search(r"translation (\S+) (\S+)", robot).groups())
+    ax, ay, az, angle = map(float, re.search(r"rotation (\S+) (\S+) (\S+) (\S+)", robot).groups())
+    c, s = math.cos(angle), math.sin(angle)
+    yaw = math.atan2(az * s + ax * ay * (1 - c), c + ax * ax * (1 - c))
+    assert pytest.approx((x, y, yaw), abs=1e-6) == START_POSE
+
+
+def test_walls_have_collision_shapes(world_file):
+    for solid in re.findall(r"^Solid \{\n.*?^\}", world_file, re.M | re.S):
+        shape, collision = re.findall(r"size (.+)", solid)
+        assert shape == collision
+
+
+def test_visible_surface_lies_on_the_walls():
+    points = visible_surface()
+    assert distance_to_surface(points).max() < 0.011
+    assert not ((points[:, 0] < 3.0) & (abs(points[:, 1] + 0.11) < 0.14)).any()  # inside a row
 
 
 def test_first_pose_is_map_centre():
     mapper = PoseAssistedMapper()
-    assert mapper.update(PoseMsg(0.0, demo_pose(0.0)))[:2] == pytest.approx((10.0, 10.0))
+    assert mapper.update(PoseMsg(0.0, Pose2D(1.0, 2.0, 0.3)))[:2] == pytest.approx((10.0, 10.0))
 
 
-def test_recorded_run_agrees_with_the_walls(recording):
-    frames = list(load(recording))
-    assert len(frames) == 302
-    assert np.median(wall_error(frames)) < 0.01
+def test_score_of_an_empty_map_is_bad():
+    assert not score_map(PoseAssistedMapper().grid).is_good()
 
 
-def test_recorded_run_confirms_the_lidar_mount(recording):
-    """The original code offset the sensor 0.07 m sideways; the data disagrees."""
-    frames = list(load(recording))
-    offset = LidarMount(FRONT_LIDAR.x, 0.07, 0.0)
-    assert np.median(wall_error(frames)) < np.median(wall_error(frames, offset)) / 3
+@pytest.mark.parametrize(("name", "mount"), [("front", FRONT_LIDAR), ("back", BACK_LIDAR)])
+def test_webots_scans_hit_the_walls(frames, name, mount):
+    scans = [(frame.pose, getattr(frame, name)) for frame in frames]
+    assert np.median(beam_error(scans, mount)) < 0.005
+    # The original code placed both sensors 0.07 m to the side.
+    shifted = LidarMount(mount.x, 0.07, mount.yaw)
+    assert np.median(beam_error(scans, shifted)) > 0.03
+
+
+def test_webots_recording_gives_a_complete_map(frames):
+    score = score_map(build_map(frames).grid)
+    assert score.is_good(), str(score)
+
+
+def test_ray_caster_agrees_with_webots(frames):
+    frame = frames[len(frames) // 2]
+    base = compose(START_POSE, frame.pose.pose)
+    ideal = cast_scan(base, FRONT_LIDAR, 0.0).ranges[:: BEAMS // frame.front.ranges.size]
+    assert np.median(np.abs(ideal - frame.front.ranges)) < 0.02

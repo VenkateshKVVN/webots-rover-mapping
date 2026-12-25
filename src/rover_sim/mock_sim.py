@@ -1,25 +1,52 @@
-"""Stand-in for Webots: publishes ray-cast sensor data so the stack runs without it.
+"""Stand-in for Webots, so the rest of the stack can run without it.
 
-It follows a fixed route and ignores velocity commands. There is no physics.
+It obeys velocity commands with ideal kinematics and publishes noise-free,
+ray-cast scans of the lab. There is no physics: no slip, inertia or collisions.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import math
 import time
 
 from rover_sim.config import BACK_LIDAR, FRONT_LIDAR, TIMESTEP_S, BrokerConfig, Topics
-from rover_sim.lab import cast_scan, demo_pose
-from rover_sim.messages import PoseMsg
+from rover_sim.geometry import Pose2D, compose
+from rover_sim.lab import START_POSE, cast_scan
+from rover_sim.messages import PoseMsg, parse_cmd_vel
 from rover_sim.mqtt_link import MqttLink
 
 
-def publish_frame(link: MqttLink, topics: Topics, t: float) -> None:
-    pose = demo_pose(t)
-    link.publish(topics.pose, PoseMsg(t, pose).to_dict())
-    link.publish(topics.lidar_front, cast_scan(pose, FRONT_LIDAR, t).to_dict())
-    link.publish(topics.lidar_back, cast_scan(pose, BACK_LIDAR, t).to_dict())
+class MockSim:
+    def __init__(self, broker: BrokerConfig):
+        self.topics = Topics()
+        self.pose = Pose2D(0.0, 0.0, 0.0)  # in the start frame
+        self.time = 0.0
+        self.command = (0.0, 0.0)
+        self.link = MqttLink("rover-mock-sim", broker, {self.topics.cmd_vel: self._on_command})
+
+    def _on_command(self, raw) -> None:
+        self.command = parse_cmd_vel(raw)
+
+    def step(self) -> None:
+        """Move for one timestep, then publish the pose and both scans."""
+        v, omega = self.command
+        heading = 0.5 * omega * TIMESTEP_S
+        distance = v * TIMESTEP_S
+        self.pose = compose(
+            self.pose,
+            Pose2D(distance * math.cos(heading), distance * math.sin(heading), omega * TIMESTEP_S),
+        )
+        self.time += TIMESTEP_S
+
+        world = compose(START_POSE, self.pose)
+        self.link.publish(self.topics.pose, PoseMsg(self.time, self.pose).to_dict())
+        for topic, mount in (
+            (self.topics.lidar_front, FRONT_LIDAR),
+            (self.topics.lidar_back, BACK_LIDAR),
+        ):
+            self.link.publish(topic, cast_scan(world, mount, self.time).to_dict())
 
 
 def main() -> None:
@@ -27,21 +54,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default=broker.host)
     parser.add_argument("--port", type=int, default=broker.port)
-    parser.add_argument("--duration", type=float, default=90.0, help="seconds")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    link = MqttLink("rover-mock-sim", BrokerConfig(args.host, args.port))
-    link.start()
+    sim = MockSim(BrokerConfig(args.host, args.port))
+    sim.link.start()
     try:
-        start = time.monotonic()
-        for step in range(int(args.duration / TIMESTEP_S)):
-            publish_frame(link, Topics(), step * TIMESTEP_S)
-            time.sleep(max(0.0, start + (step + 1) * TIMESTEP_S - time.monotonic()))
+        deadline = time.monotonic()
+        while True:
+            sim.step()
+            deadline += TIMESTEP_S
+            time.sleep(max(0.0, deadline - time.monotonic()))
     except KeyboardInterrupt:
         pass
     finally:
-        link.stop()
+        sim.link.stop()
 
 
 if __name__ == "__main__":

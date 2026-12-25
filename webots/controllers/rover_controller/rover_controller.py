@@ -6,12 +6,12 @@ Drive with W/A/S/D or the arrow keys (Space stops), or publish to nav/cmd/vel.
 
 import logging
 import math
-import time
+import sys
 
 import numpy as np
 from controller import Keyboard, Supervisor
 
-from rover_sim.config import TRACK_SEPARATION_M, BrokerConfig, Topics
+from rover_sim.config import EFFECTIVE_TRACK_WIDTH_M, BrokerConfig, Topics
 from rover_sim.geometry import (
     Pose2D,
     clamp,
@@ -24,10 +24,10 @@ from rover_sim.mqtt_link import MqttLink
 
 RANGE_MIN_M, RANGE_MAX_M = 0.05, 15.0
 
-V_MAX, OMEGA_MAX = 0.87, math.radians(65.0)
-V_STEP, OMEGA_STEP = 0.43, math.radians(65.0)
+V_MAX, OMEGA_MAX = 0.87, math.radians(48.0)
+V_STEP, OMEGA_STEP = 0.43, math.radians(48.0)
 KEY_DECAY = 0.45
-COMMAND_TIMEOUT_S = 0.15
+COMMAND_TIMEOUT_S = 0.2  # simulation time
 
 FORWARD = (ord("W"), Keyboard.UP)
 BACKWARD = (ord("S"), Keyboard.DOWN)
@@ -62,7 +62,7 @@ class RoverController:
 
     def on_command(self, raw):
         self.remote_command = parse_cmd_vel(raw)
-        self.remote_time = time.monotonic()
+        self.remote_time = self.robot.getTime()
 
     def local_pose(self):
         position = self.node.getPosition()
@@ -108,7 +108,7 @@ class RoverController:
 
     def command(self):
         """Remote commands win while fresh; otherwise the keyboard drives."""
-        if time.monotonic() - self.remote_time > COMMAND_TIMEOUT_S:
+        if self.robot.getTime() - self.remote_time > COMMAND_TIMEOUT_S:
             return self.read_keyboard()
         v, omega = self.remote_command
         return clamp(v, -V_MAX, V_MAX), clamp(omega, -OMEGA_MAX, OMEGA_MAX)
@@ -118,7 +118,7 @@ class RoverController:
         try:
             while self.robot.step(self.step_ms) != -1:
                 self.publish(self.robot.getTime())
-                speeds = track_speeds(*self.command(), TRACK_SEPARATION_M)
+                speeds = track_speeds(*self.command(), EFFECTIVE_TRACK_WIDTH_M)
                 for motor, speed in zip(self.motors, speeds):
                     motor.setVelocity(speed)
         finally:
@@ -126,5 +126,6 @@ class RoverController:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    # Webots shows stderr in red, so log to stdout.
+    logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(levelname)s %(message)s")
     RoverController().run()

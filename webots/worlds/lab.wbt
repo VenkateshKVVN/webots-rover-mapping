@@ -47,7 +47,10 @@ Solid {
       }
     }
   ]
-  name "right"
+  name "east wall"
+  boundingObject Box {
+    size 10 0.1 2.5
+  }
 }
 Solid {
   translation -5 0 1.25
@@ -62,7 +65,10 @@ Solid {
       castShadows FALSE
     }
   ]
-  name "left"
+  name "west wall"
+  boundingObject Box {
+    size 10 0.1 2.5
+  }
 }
 Solid {
   translation 0 -5 1.25
@@ -75,7 +81,10 @@ Solid {
       }
     }
   ]
-  name "down"
+  name "south wall"
+  boundingObject Box {
+    size 10 0.1 2.5
+  }
 }
 Solid {
   translation 0 5 1.25
@@ -89,7 +98,10 @@ Solid {
       castShadows FALSE
     }
   ]
-  name "top"
+  name "north wall"
+  boundingObject Box {
+    size 10 0.1 2.5
+  }
 }
 Solid {
   translation -1 2.38 0
@@ -104,7 +116,10 @@ Solid {
       castShadows FALSE
     }
   ]
-  name "top(1)"
+  name "desk row north"
+  boundingObject Box {
+    size 8 0.3 1.5
+  }
 }
 Solid {
   translation -1 -2.5 0
@@ -119,7 +134,10 @@ Solid {
       castShadows FALSE
     }
   ]
-  name "top(2)"
+  name "desk row south"
+  boundingObject Box {
+    size 8 0.3 1.5
+  }
 }
 Solid {
   translation -1 -0.11 0
@@ -134,7 +152,10 @@ Solid {
       castShadows FALSE
     }
   ]
-  name "top(3)"
+  name "desk row middle"
+  boundingObject Box {
+    size 8 0.3 1.5
+  }
 }
 DEF tracked_rover Robot {
   translation 0.0257159 0.692108 0.0688866

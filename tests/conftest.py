@@ -5,9 +5,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def recording() -> Path:
-    return ROOT / "data" / "arena_run.jsonl.gz"
+    return ROOT / "data" / "lab_tour.jsonl.gz"
 
 
 @pytest.fixture

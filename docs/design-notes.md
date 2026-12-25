@@ -8,7 +8,7 @@ For each frame, the mapper:
 2. picks the pose closest in time, at most 100 ms away,
 3. projects every fourth valid beam from the sensor's position on the rover into the map,
 4. lowers the occupancy log-odds along the beam (-0.20 per cell) and raises them at its end (+0.55),
-5. raises the eight neighbours of the hit slightly, which closes gaps between beams.
+5. raises the neighbours of the hit slightly, which closes gaps between beams.
 
 Log-odds are limited to ±3, so the map can still change its mind about a cell after many observations.
 
@@ -18,21 +18,26 @@ The first version aligned each scan with the map to find the rover's pose. That 
 
 ## What changed from the original scripts
 
-The original controller and mapper were single files with duplicated settings. The algorithm and its parameters are the same. The structure, tests, mock simulator and replay tool are new.
+The original controller and mapper were single files with duplicated settings. The mapping algorithm and its parameters are the same. The package structure, tests, mock simulator, test drive and Docker setup are new.
 
-Restructuring also turned up these bugs:
+Reviewing the original code, and running both controllers in Webots R2025a against the known walls, turned up these problems:
 
-| Problem in the original | Fix | Evidence |
+| Problem | Fix | Evidence |
 |---|---|---|
-| The LiDARs' 0.07 m mounting **height** was applied as a sideways offset, shifting every wall. | Offset removed. | On the recorded run, the median wall error is 0.5 cm without the offset and 3.7 cm with it. |
-| Track speeds were divided by the wheel radius, but Webots track motors are linear motors that take m/s. Commands were executed about 22 times too fast. | Speeds are sent in m/s. The limits were scaled to match, so keyboard driving should feel the same. | In a logged run the rover ended 6.2 m from its start after 26.8 s, although its speed limit was set to 0.04 m/s. |
-| The pose buffer was read by the mapping thread while the MQTT thread wrote to it. | A lock guards the buffers. | `test_concurrent_producer_and_consumer` |
-| The start position was subtracted from the pose without rotating it into the start heading. The lab start heading is almost zero, so this had no visible effect there. | Proper rigid transform. | `test_relative_pose_rotates_translation` |
+| Track speeds were divided by the wheel radius, but Webots track motors are linear motors that take m/s. | Speeds are sent in m/s. | Commanded to drive at 0.04 m/s, the original controller drove at 0.87 m/s. The new one follows 0.5 m/s to within 0.1 %. |
+| The LiDARs' 0.07 m mounting **height** was applied as a sideways offset, which shifted every wall. | Offset removed. | Median error of the front LiDAR's hits: 5.9 cm with the offset, 0.15 cm without. |
+| The rover turned at only 74 % of the commanded rate, because its tracks slip sideways. | Steering uses an effective track width, calibrated in Webots. | Turn rates of 0.2, 0.3 and 1.0 rad/s all gave the same ratio of 0.736. After calibration: 0.200, 0.300 and 0.799 rad/s for commands of 0.2, 0.3 and 0.8. |
+| The walls had no collision shapes, so the rover could drive through the desk rows. | Collision shapes added. | Driven straight at a desk row, the rover used to pass through it. It now stops there. |
+| The mapping thread read the pose buffer while the MQTT thread wrote to it. | A lock guards the buffers. | `test_concurrent_producer_and_consumer` |
+| The start position was subtracted from the pose without rotating it into the start heading. The rover starts almost straight, so this was barely visible. | Proper rigid transform. | `test_relative_pose_rotates_translation` |
+| Velocity commands expired after 0.15 s of wall-clock time, so they could time out when Webots ran slower than real time. | The timeout uses simulation time. | `test_expired_remote_command_stops_the_rover` |
 
-The controller has only been tested against a stand-in for the Webots API. It has not been re-run in Webots since the restructuring.
+The keyboard limits were scaled so that manual driving feels the same as before.
+
+## Pitch and phantom obstacles
+
+The LiDARs sit only 14 cm above the floor. If the rover accelerates hard, its nose dips and the beams hit the floor, which looks like an obstacle. With full-speed reversals the rover pitched by up to 0.8° at the lab's 64 ms timestep, and by 2.1° at 8 ms. At 2.1°, a beam reaches the floor after about 4 m. `rover-tour` drives gently enough to avoid this. A real rover would need a tilt measurement to reject such beams.
 
 ## Recorded data
 
-`data/arena_run.jsonl.gz` holds 302 frames (19.3 s, 8.8 m driven) logged over MQTT from Webots on 7 February 2026. It is an earlier setup than `lab.wbt`: the arena had only its outer walls, and only the front LiDAR was logged, with 256 beams.
-
-To prepare it, the log was reduced from 8 ms to 64 ms steps, the beam order was reversed to match the current message format, and ranges were rounded to 1 mm.
+`data/lab_tour.jsonl.gz` was recorded in Webots R2025a with `rover-tour` and `rover-record --every 5 --beam-step 4`. It keeps every fifth frame and every fourth beam to stay small.

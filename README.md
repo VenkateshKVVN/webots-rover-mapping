@@ -14,7 +14,7 @@ This is my part of **Autonomous Rover Navigation**, an eight-person M.Sc. team p
 
 Sensor fusion, path planning, rover control and hardware integration were done by teammates and are not included here. The full project is in the [team repository](https://github.com/ESDBOT/esdbot25), which may require access.
 
-In December 2026 I restructured my original scripts into this tested package. [docs/design-notes.md](docs/design-notes.md) lists what changed and which bugs that uncovered.
+In December 2026 I restructured my original scripts into this tested package, with the help of an AI coding assistant. [docs/design-notes.md](docs/design-notes.md) explains what changed and which bugs were fixed on the way.
 
 ## How it works
 
@@ -27,14 +27,14 @@ flowchart LR
     subgraph mapper[rover-mapper]
         S[Pair scans<br/>by timestamp] --> P[Match<br/>nearest pose] --> G[Update<br/>log-odds grid] --> L[Cut out<br/>2 m x 2 m window]
     end
-    X[Planner<br/>not in this repository]
+    X[rover-tour<br/>or your own planner]
 
     C -- "nav/sim/pose<br/>nav/sim/lidar/front, back" --> B
     B --> S
     L -- "nav/slam/pose<br/>nav/slam/map/local" --> B
-    B -.-> X
-    X -. "nav/cmd/vel" .-> B
-    B -.-> C
+    B --> X
+    X -- "nav/cmd/vel" --> B
+    B --> C
 ```
 
 - **Processes share only topics.** The simulator, mapper and any planner run separately, so each can be replaced or restarted alone. The message formats are in [docs/mqtt-interface.md](docs/mqtt-interface.md).
@@ -45,39 +45,46 @@ flowchart LR
 
 ## Results
 
-| What was measured | Result | Source |
-|---|---|---|
-| Frames processed in a live Webots run | 1465 of 1465, none dropped, queue empty | Console log of the original code |
-| Distance from LiDAR hits to the true walls | 0.5 cm median, 93.9 % within 10 cm | `rover-replay` on a recorded run |
-| Time to process one dual-LiDAR frame | 5.4 ms median, 6.4 ms max (budget: 64 ms) | This version, ray-cast scans, cloud CPU |
+`rover-tour` drives the rover through every aisle of the lab, about 57 m, while the mapper runs. The finished map is then compared with the walls in the Webots world file:
 
-The hits further than 10 cm from a wall mostly lie in straight lines across the floor. They appear in short bursts while the rover moves, which suggests the chassis pitches and the front LiDAR sees the ground.
+| Measured in Webots R2025a | Result |
+|---|---|
+| Frames mapped | 1,963, none dropped |
+| Visible wall found in the map | 100 % |
+| Distance from occupied cells to the real walls | 4.6 cm median, 15.7 cm at most (one cell is 10 cm) |
+| Distance from single LiDAR hits to the real walls | 0.15 cm median for both sensors |
+
+![Finished map with the real walls outlined in red](docs/images/lab-map.png)
+
+*Black cells are occupied, white cells are free. The real walls are outlined in red.*
+
+CI repeats this drive in Webots on every push and fails if the map gets worse.
 
 ## Run it
 
-You need Python 3.10 or newer and an MQTT broker such as [Mosquitto](https://mosquitto.org/download/).
+**Everything at once, with Docker.** This starts Webots without a display, the broker, the mapper and the test drive. The drive takes under three minutes and writes `output/map.png`. The first run also downloads the Webots image (about 600 MB):
 
 ```bash
 git clone https://github.com/VenkateshKVVN/webots-rover-mapping.git
 cd webots-rover-mapping
+docker compose up --build --exit-code-from mapper
+```
+
+**Only the mapping, from a recording.** This needs just Python 3.10 or newer:
+
+```bash
 pip install -e ".[dev]"
+rover-replay data/lab_tour.jsonl.gz --walls
 ```
 
-**Replay a recorded run** (no broker or Webots needed):
+**With the Webots window.** You need [Webots R2025a](https://github.com/cyberbotics/webots/releases/tag/R2025a) and an MQTT broker such as [Mosquitto](https://mosquitto.org/download/).
 
-```bash
-rover-replay data/arena_run.jsonl.gz --output map.png
-```
+1. Run `pip install -e .` in the Python environment that Webots uses (see Tools > Preferences > Python command).
+2. Start the broker with `mosquitto -c broker/mosquitto.conf`, and the mapper with `rover-mapper`.
+3. Open `webots/worlds/lab.wbt`. Click the 3D view and drive with W/A/S/D or the arrow keys, or run `rover-tour`.
+4. Stop the mapper with Ctrl+C to save `map.png`.
 
-**Run the live pipeline without Webots**, in three terminals. The mock simulator publishes ideal ray-cast scans of the same lab:
-
-```bash
-mosquitto -c broker/mosquitto.conf
-rover-mapper --output map.png
-rover-mock-sim --duration 90
-```
-
-**Run it with Webots R2025a:** start the broker and `rover-mapper`, then open `webots/worlds/lab.wbt`. Webots must use the Python environment where you installed this package (Tools > Preferences > Python command). Drive with W/A/S/D or the arrow keys.
+If you don't have Webots, run `rover-mock-sim` in its place. It sends ideal, computed scans of the same lab.
 
 To use a broker on another machine, set `ROVER_MQTT_HOST` and `ROVER_MQTT_PORT`.
 
@@ -86,9 +93,9 @@ To use a broker on another machine, set `ROVER_MQTT_HOST` and `ROVER_MQTT_PORT`.
 ```
 src/rover_sim/    mapping, synchronization, messages and MQTT code
 webots/           world file and robot controller
-data/             recorded Webots run used by the tests
-tests/            unit tests and an end-to-end test over a real broker
-broker/           Mosquitto configuration for local use
+data/             recorded Webots drive used by the tests and rover-replay
+tests/            unit tests and a closed-loop test over an MQTT broker
+docker/, broker/  container image and Mosquitto configuration
 docs/             message formats and design notes
 ```
 
@@ -96,9 +103,9 @@ Run the checks with `pytest` and `ruff check .`.
 
 ## Limitations
 
-- Mapping relies on ground-truth pose. On a real rover it would need a localization source, and map quality would depend on it.
-- All obstacles are static, and the map assumes the LiDARs stay level.
-- `nav/cmd/vel` is implemented in the controller, but this repository has no planner, so it does not demonstrate closed-loop navigation.
+- **The pose is ground truth.** On a real rover it would have to come from a localization system, and the map would only be as good as that pose.
+- **`rover-tour` is not a planner.** It follows fixed waypoints and ignores the map. The planner was a teammate's part of the project.
+- **The world is flat and static.** Nothing moves except the rover, and the map assumes the LiDARs stay level.
 
 ## Credits
 

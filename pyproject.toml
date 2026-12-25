@@ -17,7 +17,9 @@ dev = ["amqtt>=0.12,<0.13", "pytest>=8", "ruff>=0.6"]
 [project.scripts]
 rover-mapper = "rover_sim.mapping_node:main"
 rover-mock-sim = "rover_sim.mock_sim:main"
+rover-record = "rover_sim.record:main"
 rover-replay = "rover_sim.replay:main"
+rover-tour = "rover_sim.tour:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/rover_sim"]

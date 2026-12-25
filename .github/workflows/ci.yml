@@ -23,4 +23,17 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest
-      - run: rover-replay data/arena_run.jsonl.gz
+      - run: rover-replay data/lab_tour.jsonl.gz
+
+  webots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Map the lab in Webots and check the result
+        run: docker compose up --build --exit-code-from mapper
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-map
+          path: output/map.png

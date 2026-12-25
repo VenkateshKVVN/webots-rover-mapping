@@ -34,14 +34,15 @@ def relative_pose(origin: Pose2D, pose: Pose2D) -> Pose2D:
     return Pose2D(c * dx + s * dy, -s * dx + c * dy, wrap_pi(pose.yaw - origin.yaw))
 
 
+def compose(a: Pose2D, b: Pose2D) -> Pose2D:
+    """Pose ``b``, given in the frame of ``a``, expressed in the parent frame of ``a``."""
+    c, s = math.cos(a.yaw), math.sin(a.yaw)
+    return Pose2D(a.x + c * b.x - s * b.y, a.y + s * b.x + c * b.y, wrap_pi(a.yaw + b.yaw))
+
+
 def sensor_pose(base: Pose2D, mount: LidarMount) -> Pose2D:
     """Pose of a mounted sensor in the frame of ``base``."""
-    c, s = math.cos(base.yaw), math.sin(base.yaw)
-    return Pose2D(
-        base.x + mount.x * c - mount.y * s,
-        base.y + mount.x * s + mount.y * c,
-        wrap_pi(base.yaw + mount.yaw),
-    )
+    return compose(base, Pose2D(mount.x, mount.y, mount.yaw))
 
 
 def yaw_from_rotation_matrix(matrix: list[float]) -> float:
@@ -49,7 +50,7 @@ def yaw_from_rotation_matrix(matrix: list[float]) -> float:
     return math.atan2(matrix[3], matrix[0])
 
 
-def track_speeds(v: float, omega: float, separation: float) -> tuple[float, float]:
+def track_speeds(v: float, omega: float, width: float) -> tuple[float, float]:
     """Left and right belt speeds in m/s for a body velocity command."""
-    half = 0.5 * separation
+    half = 0.5 * width
     return v - omega * half, v + omega * half

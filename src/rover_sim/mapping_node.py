@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from rover_sim.config import BrokerConfig, MapConfig, SyncConfig, Topics
+from rover_sim.lab import score_map
 from rover_sim.mapper import PoseAssistedMapper
 from rover_sim.messages import PoseMsg, ScanMsg
 from rover_sim.mqtt_link import MqttLink
@@ -17,6 +18,30 @@ from rover_sim.sync import FrameSynchronizer
 from rover_sim.viz import save_map
 
 log = logging.getLogger(__name__)
+
+
+def sensor_link(
+    name: str, broker: BrokerConfig, sync: FrameSynchronizer, topics: Topics | None = None
+) -> MqttLink:
+    """A connection that feeds pose and scan messages into a synchronizer."""
+    topics = topics or Topics()
+    return MqttLink(
+        name,
+        broker,
+        {
+            topics.pose: lambda raw: sync.add_pose(PoseMsg.from_dict(raw)),
+            topics.lidar_front: lambda raw: sync.add_front(ScanMsg.from_dict(raw)),
+            topics.lidar_back: lambda raw: sync.add_back(ScanMsg.from_dict(raw)),
+        },
+    )
+
+
+def handle_stop_signals() -> threading.Event:
+    """Event that is set on Ctrl+C or when a container is stopped."""
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    return stop
 
 
 class MappingNode:
@@ -30,15 +55,7 @@ class MappingNode:
         self.topics = topics or Topics()
         self.sync = FrameSynchronizer(sync_config)
         self.mapper = PoseAssistedMapper(map_config)
-        self.link = MqttLink(
-            "rover-mapper",
-            broker or BrokerConfig(),
-            {
-                self.topics.pose: lambda raw: self.sync.add_pose(PoseMsg.from_dict(raw)),
-                self.topics.lidar_front: lambda raw: self.sync.add_front(ScanMsg.from_dict(raw)),
-                self.topics.lidar_back: lambda raw: self.sync.add_back(ScanMsg.from_dict(raw)),
-            },
-        )
+        self.link = sensor_link("rover-mapper", broker or BrokerConfig(), self.sync, self.topics)
 
     def step(self, timeout: float = 0.5) -> bool:
         """Process one frame. Returns False when none was ready."""
@@ -80,17 +97,23 @@ def main() -> None:
     parser.add_argument("--host", default=broker.host)
     parser.add_argument("--port", type=int, default=broker.port)
     parser.add_argument("--output", type=Path, default=Path("map.png"), help="map saved on exit")
+    parser.add_argument(
+        "--check-lab",
+        action="store_true",
+        help="on exit, compare the map with lab.wbt and fail if it is poor",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    stop = threading.Event()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(sig, lambda *_: stop.set())
-
     node = MappingNode(BrokerConfig(args.host, args.port))
-    node.run(stop)
+    node.run(handle_stop_signals())
     save_map(node.mapper.grid, args.output)
     log.info("saved %s after %d frames", args.output, node.mapper.frames)
+    if args.check_lab:
+        score = score_map(node.mapper.grid)
+        log.info("%s", score)
+        if not score.is_good():
+            raise SystemExit("the map does not match the lab")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ import math
 import pytest
 
 from rover_sim.config import LidarMount
-from rover_sim.geometry import Pose2D, relative_pose, sensor_pose, track_speeds, wrap_pi
+from rover_sim.geometry import Pose2D, compose, relative_pose, sensor_pose, track_speeds, wrap_pi
 
 
 @pytest.mark.parametrize(
@@ -34,3 +34,8 @@ def test_track_speeds():
     assert track_speeds(0.5, 0.0, 0.664) == (0.5, 0.5)
     left, right = track_speeds(0.0, 1.0, 0.664)
     assert (left, right) == pytest.approx((-0.332, 0.332))
+
+
+def test_compose_undoes_relative_pose():
+    origin, pose = Pose2D(1.0, -2.0, 2.5), Pose2D(-3.0, 0.5, -2.0)
+    assert compose(origin, relative_pose(origin, pose)) == pytest.approx(pose)

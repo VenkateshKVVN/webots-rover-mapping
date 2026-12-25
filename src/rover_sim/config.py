@@ -41,6 +41,12 @@ FRONT_LIDAR = LidarMount(x=0.33, y=0.0, yaw=0.0)
 BACK_LIDAR = LidarMount(x=-0.33, y=0.0, yaw=math.pi)
 
 TRACK_SEPARATION_M = 0.664
+
+# Tracks slip sideways when the rover turns, so it turns more slowly than its
+# geometry predicts. In Webots it reached 73.6 % of the commanded yaw rate at
+# 0.2, 0.3 and 1.0 rad/s. Steering as if the tracks were further apart corrects this.
+EFFECTIVE_TRACK_WIDTH_M = TRACK_SEPARATION_M / 0.736
+
 TIMESTEP_S = 0.064
 
 

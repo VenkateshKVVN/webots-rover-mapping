@@ -1,0 +1,33 @@
+# Runs the whole system without a display: Webots, broker, mapper and the test drive.
+#   docker compose up --build --exit-code-from mapper
+# The map is written to output/map.png.
+
+x-rover: &rover
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  image: rover-sim
+  init: true
+  environment:
+    ROVER_MQTT_HOST: broker
+  depends_on: [broker]
+
+services:
+  broker:
+    image: eclipse-mosquitto:2
+    command: mosquitto -c /mosquitto-no-auth.conf
+
+  mapper:
+    <<: *rover
+    command: python3 -m rover_sim.mapping_node --check-lab --output /output/map.png
+    volumes: ["./output:/output"]
+
+  webots:
+    <<: *rover
+    command: >
+      xvfb-run -a webots --batch --stdout --stderr --mode=realtime --no-rendering
+      webots/worlds/lab.wbt
+
+  tour:
+    <<: *rover
+    command: python3 -m rover_sim.tour

@@ -1,16 +1,17 @@
 """Geometry of webots/worlds/lab.wbt, for ray casting and map evaluation.
 
-A test checks that these boxes stay identical to the ones in the world file.
+A test checks that these values stay identical to the ones in the world file.
 """
 
 from __future__ import annotations
 
-import math
+from typing import NamedTuple
 
 import numpy as np
 
 from rover_sim.config import LidarMount
 from rover_sim.geometry import Pose2D, sensor_pose
+from rover_sim.grid import OccupancyGrid
 from rover_sim.messages import ScanMsg
 
 # x_min, x_max, y_min, y_max in metres, in the Webots world frame.
@@ -26,9 +27,8 @@ BOXES = np.array(
     ]
 )
 
-# The recorded run in data/ comes from an earlier version of the world that had
-# only the outer walls.
-OUTER_WALLS = BOXES[:4]
+# Where the rover stands when the simulation starts.
+START_POSE = Pose2D(0.0257159, 0.692108, -0.0093536)
 
 FIELD_OF_VIEW = 4.712
 BEAMS = 712
@@ -49,26 +49,73 @@ def cast_scan(base: Pose2D, mount: LidarMount, t: float, beams: int = BEAMS) -> 
     return ScanMsg(t, -0.5 * FIELD_OF_VIEW, increment, np.minimum(distance, MAX_RANGE))
 
 
-def distance_to_surface(points: np.ndarray, boxes: np.ndarray = BOXES) -> np.ndarray:
-    """Distance from each (x, y) world point to the nearest box surface."""
+def _signed_distance(points: np.ndarray, boxes: np.ndarray) -> np.ndarray:
+    """Distance of every point to every box, negative inside."""
     x, y = points[:, 0, None], points[:, 1, None]
     dx = np.maximum(boxes[:, 0] - x, x - boxes[:, 1])
     dy = np.maximum(boxes[:, 2] - y, y - boxes[:, 3])
-    outside = np.hypot(np.maximum(dx, 0), np.maximum(dy, 0))
-    inside = np.minimum(np.maximum(dx, dy), 0)
-    return np.abs(outside + inside).min(axis=1)
+    return np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) + np.minimum(np.maximum(dx, dy), 0)
 
 
-def demo_pose(t: float, speed: float = 0.5) -> Pose2D:
-    """Loop through the open corridor and two aisles, with instant turns."""
-    route = [(4.0, -3.8), (4.0, 3.8), (-3.0, 3.8), (4.0, 3.8), (4.0, 1.2), (-3.0, 1.2), (4.0, 1.2)]
-    legs = list(zip(route, route[1:] + route[:1], strict=True))
-    lengths = [math.dist(a, b) for a, b in legs]
-    s = (speed * t) % sum(lengths)
-    for (a, b), length in zip(legs, lengths, strict=True):
-        if s <= length:
-            f = s / length
-            yaw = math.atan2(b[1] - a[1], b[0] - a[0])
-            return Pose2D(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), yaw)
-        s -= length
-    raise AssertionError("unreachable")
+def distance_to_surface(points: np.ndarray, boxes: np.ndarray = BOXES) -> np.ndarray:
+    """Distance from each (x, y) world point to the nearest box surface."""
+    return np.abs(_signed_distance(points, boxes)).min(axis=1)
+
+
+def visible_surface(spacing: float = 0.1) -> np.ndarray:
+    """Points along every wall face that can be seen from inside the lab."""
+    gap = 0.01  # step off the face so that joints between boxes are recognized
+    points = []
+    for x0, x1, y0, y1 in BOXES:
+        xs, ys = np.arange(x0, x1, spacing), np.arange(y0, y1, spacing)
+        for y in (y0 - gap, y1 + gap):
+            points.append(np.column_stack([xs, np.full(xs.size, y)]))
+        for x in (x0 - gap, x1 + gap):
+            points.append(np.column_stack([np.full(ys.size, x), ys]))
+    faces = np.vstack(points)
+    indoors = np.abs(faces).max(axis=1) < 4.95
+    return faces[indoors & (_signed_distance(faces, BOXES) > 0).all(axis=1)]
+
+
+class MapScore(NamedTuple):
+    """``error_*`` in metres; ``coverage`` is the fraction of visible wall in the map."""
+
+    error_median: float
+    error_p95: float
+    error_max: float
+    coverage: float
+
+    def __str__(self) -> str:
+        median, p95, worst, coverage = (100 * value for value in self)
+        return (
+            f"map error median {median:.1f} cm, p95 {p95:.1f} cm, max {worst:.1f} cm; "
+            f"{coverage:.1f} % of the walls mapped"
+        )
+
+    def is_good(self) -> bool:
+        """Accurate to one 10 cm cell for most of the map, with hardly any wall missing."""
+        return self.error_median < 0.10 and self.error_p95 < 0.20 and self.coverage > 0.95
+
+
+def score_map(grid: OccupancyGrid, start: Pose2D = START_POSE) -> MapScore:
+    """Compare a finished map with the real walls."""
+    cfg = grid.config
+    iy, ix = np.nonzero(grid.occupied())
+    if ix.size == 0:
+        return MapScore(np.inf, np.inf, np.inf, 0.0)
+    # The map is centred on the start position but keeps the start heading as its x axis.
+    local_x = (ix + 0.5 - 0.5 * cfg.width) * cfg.resolution
+    local_y = (iy + 0.5 - 0.5 * cfg.height) * cfg.resolution
+    c, s = np.cos(start.yaw), np.sin(start.yaw)
+    cells = np.column_stack(
+        [start.x + c * local_x - s * local_y, start.y + s * local_x + c * local_y]
+    )
+    error = distance_to_surface(cells)
+    walls = visible_surface()
+    gaps = np.hypot(*(walls[:, None] - cells[None]).transpose(2, 0, 1)).min(axis=1)
+    return MapScore(
+        float(np.median(error)),
+        float(np.percentile(error, 95)),
+        float(error.max()),
+        float(np.mean(gaps < 0.15)),
+    )

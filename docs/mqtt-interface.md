@@ -9,7 +9,7 @@ All payloads are JSON, sent with QoS 0 and without the retain flag. `t_mono` is 
 | `nav/sim/lidar/back` | controller | mapper | 15.6 Hz |
 | `nav/slam/pose` | mapper | planner | once per mapped frame |
 | `nav/slam/map/local` | mapper | planner | once per mapped frame |
-| `nav/cmd/vel` | planner | controller | at least every 0.15 s |
+| `nav/cmd/vel` | `rover-tour` or a planner | controller | at least every 0.2 s |
 
 ## `nav/sim/pose`
 
@@ -52,7 +52,7 @@ A 2 m x 2 m window centred on the rover and aligned with the map axes. `data` is
 
 ## `nav/cmd/vel`
 
-Either format is accepted. Speeds are limited to 0.87 m/s and 65 °/s. If no command arrives for 0.15 s, control returns to the keyboard and the rover stops unless a key is pressed.
+Either format is accepted. Speeds are limited to 0.87 m/s and 48 °/s. If no command arrives for 0.2 s of simulation time, control returns to the keyboard and the rover stops unless a key is pressed.
 
 ```json
 {"v_m_s": 0.2, "omega_rad_s": 0.1}

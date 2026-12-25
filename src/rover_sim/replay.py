@@ -1,4 +1,4 @@
-"""Rebuild the map from a recorded Webots run and measure it against the true walls."""
+"""Rebuilds the map from a recording and measures it against the real lab walls."""
 
 from __future__ import annotations
 
@@ -12,30 +12,32 @@ from pathlib import Path
 
 import numpy as np
 
-from rover_sim.config import FRONT_LIDAR, LidarMount, MapConfig
-from rover_sim.geometry import sensor_pose
-from rover_sim.lab import OUTER_WALLS, distance_to_surface
+from rover_sim.config import BACK_LIDAR, FRONT_LIDAR, LidarMount, MapConfig
+from rover_sim.geometry import compose, sensor_pose
+from rover_sim.lab import START_POSE, distance_to_surface, score_map
 from rover_sim.mapper import PoseAssistedMapper
 from rover_sim.messages import PoseMsg, ScanMsg
+from rover_sim.sync import Frame
 from rover_sim.viz import save_map
 
 
-def load(path: Path) -> Iterator[tuple[PoseMsg, ScanMsg]]:
-    """Yield (pose, front scan) from a gzipped JSON Lines recording."""
+def load(path: Path) -> Iterator[Frame]:
     with gzip.open(path, "rt", encoding="utf-8") as lines:
         for line in lines:
             raw = json.loads(line)
-            yield PoseMsg.from_dict(raw["pose"]), ScanMsg.from_dict(raw["front"])
+            yield Frame(
+                PoseMsg.from_dict(raw["pose"]),
+                ScanMsg.from_dict(raw["front"]),
+                ScanMsg.from_dict(raw["back"]),
+            )
 
 
-def wall_error(
-    frames: list[tuple[PoseMsg, ScanMsg]], mount: LidarMount = FRONT_LIDAR
-) -> np.ndarray:
-    """Distance from every projected beam end point to the nearest outer wall (m)."""
+def beam_error(scans: list[tuple[PoseMsg, ScanMsg]], mount: LidarMount) -> np.ndarray:
+    """Distance from every beam end point to the nearest real wall, in metres."""
     cfg = MapConfig()
     points = []
-    for pose, scan in frames:
-        origin = sensor_pose(pose.pose, mount)
+    for pose, scan in scans:
+        origin = sensor_pose(compose(START_POSE, pose.pose), mount)
         angles, ranges = scan.beams(cfg.range_min_m, cfg.range_max_m)
         heading = origin.yaw + angles
         points.append(
@@ -43,33 +45,39 @@ def wall_error(
                 [origin.x + ranges * np.cos(heading), origin.y + ranges * np.sin(heading)]
             )
         )
-    return distance_to_surface(np.vstack(points), OUTER_WALLS)
+    return distance_to_surface(np.vstack(points))
+
+
+def build_map(frames: list[Frame], beam_step: int = 1) -> PoseAssistedMapper:
+    mapper = PoseAssistedMapper(MapConfig(beam_step=beam_step))
+    for frame in frames:
+        mapper.update(*frame)
+    return mapper
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recording", type=Path)
     parser.add_argument("--output", type=Path, default=Path("map.png"))
+    parser.add_argument("--walls", action="store_true", help="outline the real walls in red")
+    parser.add_argument("--beam-step", type=int, default=1, help="use every n-th recorded beam")
     args = parser.parse_args()
 
     frames = list(load(args.recording))
-    mapper = PoseAssistedMapper()
-    durations = []
-    for pose, scan in frames:
-        start = time.perf_counter()
-        map_pose = mapper.update(pose, front=scan)
-        mapper.outputs(scan.t, map_pose)
-        durations.append(1e3 * (time.perf_counter() - start))
-    save_map(mapper.grid, args.output)
+    start = time.perf_counter()
+    mapper = build_map(frames, args.beam_step)
+    per_frame = 1e3 * (time.perf_counter() - start) / len(frames)
+    save_map(mapper.grid, args.output, walls=args.walls)
 
-    error = 100 * wall_error(frames)
-    path = [pose.pose for pose, _ in frames]
-    length = sum(math.dist(a[:2], b[:2]) for a, b in zip(path, path[1:], strict=False))
-    print(f"frames           {len(frames)}, {length:.1f} m driven")
-    print(f"wall error       median {np.median(error):.1f} cm")
-    print(f"beams on a wall  {100 * np.mean(error < 10):.1f} % within 10 cm")
-    print(f"time per frame   median {np.median(durations):.1f} ms, max {max(durations):.1f} ms")
-    print(f"map              {args.output}")
+    track = [frame.pose.pose for frame in frames]
+    length = sum(math.dist(a[:2], b[:2]) for a, b in zip(track, track[1:], strict=False))
+    print(f"{len(frames)} frames, {length:.0f} m driven, {per_frame:.1f} ms per frame")
+    for name, mount in (("front", FRONT_LIDAR), ("back", BACK_LIDAR)):
+        error = 100 * beam_error([(f.pose, getattr(f, name)) for f in frames], mount)
+        median, p95 = np.percentile(error, [50, 95])
+        print(f"{name} LiDAR error median {median:.2f} cm, p95 {p95:.2f} cm")
+    print(score_map(mapper.grid))
+    print(f"saved {args.output}")
 
 
 if __name__ == "__main__":

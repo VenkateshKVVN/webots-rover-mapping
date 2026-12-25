@@ -141,6 +141,14 @@ def test_expired_remote_command_stops_the_rover(rover):
     assert track_velocities(rover) == [0.0, 0.0]
 
 
+def test_turning_compensates_for_track_slip(rover):
+    rover.link.handlers["nav/cmd/vel"]({"v_m_s": 0.0, "omega_rad_s": 0.5})
+    rover.run()
+    left, right = track_velocities(rover)
+    assert left == -right
+    assert right * 0.736 / (0.664 / 2) == pytest.approx(0.5)
+
+
 def test_keyboard_drives_and_is_limited(rover):
     rover.robot.keyboard.keys = [FakeKeyboard.UP] * 5
     rover.run()
