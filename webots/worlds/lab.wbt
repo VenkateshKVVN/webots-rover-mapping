@@ -1,0 +1,608 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/RedBricks.proto"
+
+WorldInfo {
+  info [
+    "10 m x 10 m indoor lab with a tracked rover and two 2D LiDARs."
+    "Tracked chassis adapted from the Webots sample world track.wbt (Cyberbotics Ltd., Apache-2.0)."
+  ]
+  title "Rover lab"
+  basicTimeStep 64
+  contactProperties [
+    ContactProperties {
+      material1 "track material"
+      coulombFriction [
+        500
+      ]
+      softCFM 0.0001
+    }
+  ]
+}
+Viewpoint {
+  orientation 0.5731517265908009 -0.5799636743387616 -0.5789121131514409 4.201402361684662
+  position 0.07824765911169385 -0.8952398448562153 27.755732140011137
+  follow "tracked robot:lidar back"
+  followType "None"
+}
+TexturedBackground {
+}
+TexturedBackgroundLight {
+}
+RectangleArena {
+  floorSize 10 10
+}
+Solid {
+  translation 5 0 1.25
+  rotation 0 0 0.9999999999999999 -1.5723856132800114
+  children [
+    Shape {
+      appearance RedBricks {
+      }
+      geometry Box {
+        size 10 0.1 2.5
+      }
+    }
+  ]
+  name "right"
+}
+Solid {
+  translation -5 0 1.25
+  rotation 0 0 0.9999999999999999 -1.5723856132800114
+  children [
+    Shape {
+      appearance RedBricks {
+      }
+      geometry Box {
+        size 10 0.1 2.5
+      }
+      castShadows FALSE
+    }
+  ]
+  name "left"
+}
+Solid {
+  translation 0 -5 1.25
+  children [
+    Shape {
+      appearance RedBricks {
+      }
+      geometry Box {
+        size 10 0.1 2.5
+      }
+    }
+  ]
+  name "down"
+}
+Solid {
+  translation 0 5 1.25
+  children [
+    Shape {
+      appearance RedBricks {
+      }
+      geometry Box {
+        size 10 0.1 2.5
+      }
+      castShadows FALSE
+    }
+  ]
+  name "top"
+}
+Solid {
+  translation -1 2.38 0
+  rotation 0 1 0 4.692820414042842e-06
+  children [
+    Shape {
+      appearance RedBricks {
+      }
+      geometry Box {
+        size 8 0.3 1.5
+      }
+      castShadows FALSE
+    }
+  ]
+  name "top(1)"
+}
+Solid {
+  translation -1 -2.5 0
+  rotation 0 1 0 4.692820414042842e-06
+  children [
+    Shape {
+      appearance RedBricks {
+      }
+      geometry Box {
+        size 8 0.3 1.5
+      }
+      castShadows FALSE
+    }
+  ]
+  name "top(2)"
+}
+Solid {
+  translation -1 -0.11 0
+  rotation 0 1 0 4.692820414042842e-06
+  children [
+    Shape {
+      appearance RedBricks {
+      }
+      geometry Box {
+        size 8 0.3 1.5
+      }
+      castShadows FALSE
+    }
+  ]
+  name "top(3)"
+}
+DEF tracked_rover Robot {
+  translation 0.0257159 0.692108 0.0688866
+  rotation 0.0005346722364494527 0.11430605054985325 0.9934454393338841 -0.009415307179586385
+  children [
+    DEF Chassis Shape {
+      appearance PBRAppearance {
+        baseColor 0 0 1
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 0.7 0.6 0.1
+      }
+    }
+    DEF LEFT_TRACK Track {
+      translation 0 0.332 0
+      children [
+        DEF WHEEL1_LEFT TrackWheel {
+          position -0.3 0.0075
+          rotation 0.5987107841540908 0.5663669483605512 -0.5663690287633588 2.0626538748368137
+          radius 0.046
+          children [
+            DEF TRACK_WHEEL_BIG Pose {
+              rotation -1 0 0 3.141589
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColorMap ImageTexture {
+                      url [
+                        "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/samples/devices/worlds/textures/tank_wheel.jpg"
+                      ]
+                    }
+                    roughness 1
+                    metalness 0
+                  }
+                  geometry Cylinder {
+                    height 0.06
+                    radius 0.046
+                    subdivision 20
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF WHEEL2_LEFT TrackWheel {
+          position 0.3 0.0075
+          rotation 0.010888885621404195 -0.7070635612852733 0.7070661584834269 3.1198158229690085
+          radius 0.046
+          children [
+            USE TRACK_WHEEL_BIG
+          ]
+        }
+        DEF WHEEL3_LEFT TrackWheel {
+          position 0.2 -0.044
+          rotation 0.9640463530053802 0.1879020620969874 -0.1879027522861911 1.6074077198385028
+          radius 0.02
+          children [
+            DEF TRACK_WHEEL_SMALL Pose {
+              rotation -1 0 0 3.141589
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColorMap ImageTexture {
+                      url [
+                        "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/samples/devices/worlds/textures/tank_wheel.jpg"
+                      ]
+                    }
+                    roughness 1
+                    metalness 0
+                  }
+                  geometry Cylinder {
+                    height 0.06
+                    radius 0.02
+                    subdivision 20
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF WHEEL4_LEFT TrackWheel {
+          position 0.1 -0.044
+          rotation 0.9640463530053802 0.1879020620969874 -0.1879027522861911 1.6074077198385028
+          radius 0.02
+          children [
+            USE TRACK_WHEEL_SMALL
+          ]
+        }
+        DEF WHEEL5_LEFT TrackWheel {
+          position -0.001225 -0.044
+          rotation 0.9640463530053802 0.1879020620969874 -0.1879027522861911 1.6074077198385028
+          radius 0.02
+          children [
+            USE TRACK_WHEEL_SMALL
+          ]
+        }
+        DEF WHEEL6_LEFT TrackWheel {
+          position -0.1 -0.044
+          rotation 0.9640463530053802 0.1879020620969874 -0.1879027522861911 1.6074077198385028
+          radius 0.02
+          children [
+            USE TRACK_WHEEL_SMALL
+          ]
+        }
+        DEF WHEEL7_LEFT TrackWheel {
+          position -0.2 -0.044
+          rotation 0.9640463530053802 0.1879020620969874 -0.1879027522861911 1.6074077198385028
+          radius 0.02
+          children [
+            USE TRACK_WHEEL_SMALL
+          ]
+        }
+      ]
+      name "left track"
+      contactMaterial "track material"
+      boundingObject DEF TRACK_BO Group {
+        children [
+          Pose {
+            translation 0 0 -0.00045
+            rotation 1 0 0 1.570796
+            children [
+              Box {
+                size 0.195 0.124 0.015
+              }
+            ]
+          }
+          Pose {
+            translation 0.22 0 -0.03459
+            rotation 0.9561247250869316 -0.20715394043734683 0.20715394043734683 1.615648
+            children [
+              Box {
+                size 0.065 0.04 0.015
+              }
+            ]
+            translationStep 0.001
+            rotationStep 0.00261799
+          }
+          Pose {
+            translation -0.22 0 -0.0354165
+            rotation 0.959691189146035 0.19873703916918628 -0.19873703916918628 1.611928
+            children [
+              Box {
+                size 0.065 0.04 0.015
+              }
+            ]
+            translationStep 0.001
+            rotationStep 0.00261799
+          }
+          Pose {
+            translation -0.3 0 0.0085
+            rotation 1 0 0 1.5708
+            children [
+              DEF WHEEL_BO Cylinder {
+                height 0.015
+                radius 0.05
+                subdivision 16
+              }
+            ]
+          }
+          Pose {
+            translation 0.3 0 0.0085
+            rotation 1 0 0 1.5708
+            children [
+              USE WHEEL_BO
+            ]
+          }
+        ]
+      }
+      physics Physics {
+        centerOfMass [
+          0 0 0
+        ]
+      }
+      device [
+        PositionSensor {
+          name "left wheel sensor"
+        }
+        LinearMotor {
+          name "left motor"
+        }
+      ]
+      animatedGeometry DEF ANIMATED_GEOM Group {
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0.141176 0.141176 0.141176
+              roughness 1
+              metalness 0
+            }
+            geometry Box {
+              size 0.022 0.06 0.0025
+            }
+          }
+          Pose {
+            translation 0 0 0.003
+            children [
+              Shape {
+                appearance PBRAppearance {
+                  baseColor 0.141176 0.141176 0.141176
+                  roughness 1
+                  metalness 0
+                }
+                geometry Box {
+                  size 0.01 0.06 0.003
+                }
+              }
+            ]
+          }
+        ]
+      }
+      geometriesCount 70
+    }
+    DEF RIGHT_TRACK Track {
+      translation 0 -0.332 0
+      children [
+        DEF WHEEL1_RIGHT TrackWheel {
+          position -0.3 0.0075
+          rotation 0.7684752881230106 -0.45246227886032836 0.45246394083150365 1.8311545633901436
+          radius 0.046
+          children [
+            DEF TRACK_WHEEL_BIG Pose {
+              rotation -1 0 0 3.141589
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColorMap ImageTexture {
+                      url [
+                        "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/samples/devices/worlds/textures/tank_wheel.jpg"
+                      ]
+                    }
+                    roughness 1
+                    metalness 0
+                  }
+                  geometry Cylinder {
+                    height 0.06
+                    radius 0.046
+                    subdivision 20
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF WHEEL2_RIGHT TrackWheel {
+          position 0.3 0.0075
+          rotation 0.9180267531943336 0.2803803692146044 -0.2803813991308129 1.6562246466047326
+          radius 0.046
+          children [
+            USE TRACK_WHEEL_BIG
+          ]
+        }
+        DEF WHEEL3_RIGHT TrackWheel {
+          position 0.2 -0.044
+          rotation 0.7373194699565265 -0.4776810247978311 0.47768277943748483 1.8709240585374278
+          radius 0.02
+          children [
+            DEF TRACK_WHEEL_SMALL Pose {
+              rotation -1 0 0 3.141589
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColorMap ImageTexture {
+                      url [
+                        "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/samples/devices/worlds/textures/tank_wheel.jpg"
+                      ]
+                    }
+                    roughness 1
+                    metalness 0
+                  }
+                  geometry Cylinder {
+                    height 0.06
+                    radius 0.02
+                    subdivision 20
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF WHEEL4_RIGHT TrackWheel {
+          position 0.1 -0.044
+          rotation 0.7373194699565265 -0.4776810247978311 0.47768277943748483 1.8709240585374278
+          radius 0.02
+          children [
+            USE TRACK_WHEEL_SMALL
+          ]
+        }
+        DEF WHEEL5_RIGHT TrackWheel {
+          position -0.001225 -0.044
+          rotation 0.7373194699565265 -0.4776810247978311 0.47768277943748483 1.8709240585374278
+          radius 0.02
+          children [
+            USE TRACK_WHEEL_SMALL
+          ]
+        }
+        DEF WHEEL6_RIGHT TrackWheel {
+          position -0.1 -0.044
+          rotation 0.7373194699565265 -0.4776810247978311 0.47768277943748483 1.8709240585374278
+          radius 0.02
+          children [
+            USE TRACK_WHEEL_SMALL
+          ]
+        }
+        DEF WHEEL7_RIGHT TrackWheel {
+          position -0.2 -0.044
+          rotation 0.7373194699565265 -0.4776810247978311 0.47768277943748483 1.8709240585374278
+          radius 0.02
+          children [
+            USE TRACK_WHEEL_SMALL
+          ]
+        }
+      ]
+      name "right track"
+      contactMaterial "track material"
+      boundingObject DEF TRACK_BO Group {
+        children [
+          Pose {
+            translation 0 0 -0.00045
+            rotation 1 0 0 1.570796
+            children [
+              Box {
+                size 0.195 0.124 0.015
+              }
+            ]
+          }
+          Pose {
+            translation 0.22 0 -0.03459
+            rotation 0.9561247250869316 -0.20715394043734683 0.20715394043734683 1.615648
+            children [
+              Box {
+                size 0.065 0.04 0.015
+              }
+            ]
+            translationStep 0.001
+            rotationStep 0.00261799
+          }
+          Pose {
+            translation -0.22 0 -0.0354165
+            rotation 0.959691189146035 0.19873703916918628 -0.19873703916918628 1.611928
+            children [
+              Box {
+                size 0.065 0.04 0.015
+              }
+            ]
+            translationStep 0.001
+            rotationStep 0.00261799
+          }
+          Pose {
+            translation -0.3 0 0.0085
+            rotation 1 0 0 1.5708
+            children [
+              DEF WHEEL_BO Cylinder {
+                height 0.015
+                radius 0.05
+                subdivision 16
+              }
+            ]
+          }
+          Pose {
+            translation 0.3 0 0.0085
+            rotation 1 0 0 1.5708
+            children [
+              USE WHEEL_BO
+            ]
+          }
+        ]
+      }
+      physics Physics {
+        centerOfMass [
+          0 0 0
+        ]
+      }
+      device [
+        PositionSensor {
+          name "right wheel sensor"
+        }
+        LinearMotor {
+          name "right motor"
+        }
+      ]
+      animatedGeometry DEF ANIMATED_GEOM Group {
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0.141176 0.141176 0.141176
+              roughness 1
+              metalness 0
+            }
+            geometry Box {
+              size 0.022 0.06 0.0025
+            }
+          }
+          Pose {
+            translation 0 0 0.003
+            children [
+              Shape {
+                appearance PBRAppearance {
+                  baseColor 0.141176 0.141176 0.141176
+                  roughness 1
+                  metalness 0
+                }
+                geometry Box {
+                  size 0.01 0.06 0.003
+                }
+              }
+            ]
+          }
+        ]
+      }
+      geometriesCount 70
+    }
+    DEF front_lidar Solid {
+      translation 0.33 0 0.07
+      children [
+        Shape {
+          appearance PBRAppearance {
+          }
+          geometry Cylinder {
+            height 0.03
+            radius 0.02
+          }
+        }
+      ]
+      name "front lidar"
+    }
+    DEF back_lidar Solid {
+      translation -0.33 0 0.07
+      children [
+        Shape {
+          appearance PBRAppearance {
+          }
+          geometry Cylinder {
+            height 0.03
+            radius 0.02
+          }
+        }
+      ]
+      name "back lidar"
+    }
+    Lidar {
+      translation 0.33 0 0.07
+      name "lidar front"
+      horizontalResolution 712
+      fieldOfView 4.712
+      numberOfLayers 1
+      maxRange 15
+    }
+    Lidar {
+      translation -0.33 0 0.07
+      rotation 0 1 0 3.14
+      name "lidar back"
+      horizontalResolution 712
+      fieldOfView 4.71
+      numberOfLayers 1
+      maxRange 15
+    }
+  ]
+  name "tracked robot"
+  boundingObject USE Chassis
+  physics Physics {
+    density -1
+    mass 40
+  }
+  controller "rover_controller"
+  supervisor TRUE
+  battery [
+    0
+  ]
+}
