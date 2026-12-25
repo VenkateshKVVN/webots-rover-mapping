@@ -19,6 +19,9 @@ WorldInfo {
         500
       ]
       softCFM 0.0001
+      bumpSound ""
+      rollSound ""
+      slideSound ""
     }
   ]
 }

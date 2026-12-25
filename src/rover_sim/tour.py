@@ -53,11 +53,13 @@ class Tour:
 
     def __init__(self, broker: BrokerConfig, route: list[tuple[float, float]] | None = None):
         self.remaining = list(ROUTE if route is None else route)
+        self.started = threading.Event()
         self.done = threading.Event()
         self.topics = Topics()
         self.link = MqttLink("rover-tour", broker, {self.topics.pose: self._on_pose})
 
     def _on_pose(self, raw) -> None:
+        self.started.set()
         pose = compose(START_POSE, PoseMsg.from_dict(raw).pose)
         while self.remaining and math.dist(pose[:2], self.remaining[0]) < ARRIVAL_RADIUS_M:
             log.info("reached (%.1f, %.1f)", *self.remaining.pop(0))
@@ -66,10 +68,13 @@ class Tour:
         if not self.remaining:
             self.done.set()
 
-    def run(self, timeout: float) -> bool:
+    def run(self, timeout: float, start_timeout: float = 60.0) -> bool:
         """Drive the route. Returns False if it was not finished in time."""
         self.link.start()
         try:
+            if not self.started.wait(start_timeout):
+                log.error("no pose received, is the simulator running?")
+                return False
             return self.done.wait(timeout)
         finally:
             self.link.stop()

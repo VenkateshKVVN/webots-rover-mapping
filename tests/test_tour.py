@@ -2,9 +2,10 @@ import math
 
 import numpy as np
 
+from rover_sim.config import BrokerConfig
 from rover_sim.geometry import Pose2D
 from rover_sim.lab import BOXES, START_POSE, distance_to_surface
-from rover_sim.tour import ROUTE, steer
+from rover_sim.tour import ROUTE, Tour, steer
 
 
 def test_drives_straight_at_a_target_ahead():
@@ -34,3 +35,8 @@ def test_steering_stays_within_limits():
         v, omega = steer(Pose2D(0.0, 0.0, yaw), (0.5, 0.5))
         assert 0.0 <= v <= 0.6
         assert abs(omega) <= 0.8
+
+
+def test_gives_up_early_when_the_simulator_is_silent():
+    # Nothing listens on port 9, so no pose can arrive.
+    assert not Tour(BrokerConfig("127.0.0.1", 9)).run(timeout=60.0, start_timeout=0.1)
